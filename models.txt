@@ -1,0 +1,3 @@
+-r requirements.txt
+sentence-transformers>=3.4,<6
+llmlingua>=0.2.2,<0.3
