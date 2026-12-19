@@ -93,3 +93,60 @@ class Store:
             1-(embedding <=> %s::vector) AS score FROM filtered ORDER BY score DESC,id LIMIT 20""",
                 (kind, excluded, *args, json.dumps(vector)),
             ).fetchall()
+
+    def lifecycle(self, body, caller):
+        op = body["operation"]
+        oid = op["operation_id"]
+        kind = "file" if caller == "File" else "message"
+        refs = body.get("sources", [])
+        if not refs:
+            raise ValueError("Explicit source versions required")
+        digest = hashlib.sha256(
+            json.dumps([caller, body], sort_keys=True).encode()
+        ).digest()
+        with self.transaction(True) as db:
+            prior = db.execute(
+                "SELECT payload_fingerprint,result FROM lifecycle_receipts WHERE operation_id=%s",
+                (oid,),
+            ).fetchone()
+            if prior:
+                if prior[0] != digest:
+                    raise FileExistsError
+                return prior[1]
+            affected = []
+            for ref in refs:
+                sid = ref["source_id"]
+                if ref["kind"] != kind:
+                    raise PermissionError
+                target = op["target_kind"]
+                if target in ("file", "message") and (
+                    target != kind or sid != op["target_id"]
+                ):
+                    raise PermissionError
+                if (
+                    target in ("chat", "project")
+                    and ref.get(target + "_id") != op["target_id"]
+                ):
+                    raise PermissionError
+                key = (kind, sid, ref["version"])
+                db.execute(
+                    "INSERT INTO revoked_sources VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
+                    key,
+                )
+                action = (
+                    "DELETE FROM index_sources"
+                    if op["action"] == "purge"
+                    else "UPDATE index_sources SET state='hidden'"
+                )
+                if db.execute(
+                    action + " WHERE (source_kind,source_id,version)=(%s,%s,%s)", key
+                ).rowcount:
+                    affected.append(sid)
+            result = dict(
+                operation_id=oid, completed=True, affected_source_ids=affected
+            )
+            db.execute(
+                "INSERT INTO lifecycle_receipts(operation_id,payload_fingerprint,state,result,finished_at) VALUES(%s,%s,'completed',%s,now())",
+                (oid, digest, Jsonb(result)),
+            )
+            return result
