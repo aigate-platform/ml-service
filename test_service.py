@@ -1,0 +1,164 @@
+import json, pytest, httpx
+from pathlib import Path
+from unittest.mock import Mock
+from fastapi.testclient import TestClient
+from service import create_app
+from pipeline import index, search
+from embedding import E5
+from llm import probe
+from compression import compress
+from schemas import routes
+
+RAG, COMP, LIFE = routes
+
+
+def examples(folder):
+    return json.loads(
+        (Path("contracts/ML-07/fixtures") / folder / "valid_requests.json").read_text(
+            encoding="utf8"
+        )
+    )
+
+
+keys = {
+    "Routing": "routing-service-token-example",
+    "File": "file-service-token-example",
+    "Backend": "backend-example",
+}
+
+
+@pytest.mark.parametrize("case", examples("m02_compress"))
+def test_compress(case):
+    with TestClient(create_app((keys, None, None, None, lambda t, r: t))) as c:
+        r = c.post(COMP, headers=case["headers"], json=case["body"])
+        assert r.status_code == 200, r.text
+        assert r.json()["fragments"] == case["body"]["fragments"]
+
+
+@pytest.mark.parametrize("case", examples("m01_rag"))
+def test_scope(case):
+    own = Mock()
+    store = Mock()
+    store.candidates.return_value = []
+    own.call.return_value = dict(
+        request_id=case["headers"]["X-Request-Id"], scope=case["body"]["scope"]
+    )
+    with TestClient(create_app((keys, Mock(), own, store, None))) as c:
+
+        def send():
+            return c.post(RAG, headers=case["headers"], json=case["body"])
+
+        assert send().json() == {"fragments": []}
+        own.call.return_value["scope"] = {}
+        assert send().status_code == 403
+
+
+def test_auth():
+    with TestClient(create_app((keys, None, None, None, None))) as c:
+        assert c.post(RAG, json={}).status_code == 401
+        assert (
+            c.post(
+                LIFE, headers={"Authorization": "Bearer " + keys["Routing"]}, json={}
+            ).status_code
+            == 403
+        )
+        assert (
+            c.post(
+                COMP, headers={"Authorization": "Bearer " + keys["Routing"]}, json={}
+            ).status_code
+            == 400
+        )
+        assert c.get("/ready").status_code == 200
+        assert c.get("/metrics").status_code == 200
+
+
+def test_life():
+    case = examples("m04_lifecycle")[0]
+    store = Mock()
+    store.lifecycle.return_value = {
+        "operation_id": case["body"]["operation"]["operation_id"],
+        "completed": True,
+    }
+    with TestClient(create_app((keys, None, None, store, None))) as c:
+        assert (
+            c.post(LIFE, json=case["body"], headers=case["headers"]).status_code == 200
+        )
+
+
+def test_rag():
+    case = examples("m01_rag")[0]
+    body = case["body"]
+    headers = case["headers"]
+    own = Mock()
+    store = Mock()
+    own.call.return_value = dict(
+        request_id=headers["X-Request-Id"], scope=body["scope"]
+    )
+    own.read.return_value = dict(
+        source={"kind": "file", "source_id": "a", "version": "1"}, scope=body["scope"]
+    )
+    store.candidates.return_value = [("1", "file", "a", "1", None, "abc", 3, 0.8)] * 2
+    assert len(search(body, headers, own, store, Mock())) == 1
+    own.read.side_effect = httpx.HTTPStatusError(
+        "removed", request=Mock(), response=httpx.Response(410)
+    )
+    assert search(body, headers, own, store, Mock()) == []
+
+
+def test_chunks():
+    e = Mock()
+    e.model.tokenizer.side_effect = lambda t, **kw: {
+        "offset_mapping": [(i, i + 1) for i in range(len(t))]
+    }
+    e.embed.return_value = [1.0]
+    doc = dict(
+        source=dict(kind="file", source_id="1", version="v"),
+        segments=[{"text": "a" * 385}],
+    )
+    chunks = list(E5.chunks(e, doc))
+    assert [x[4] for x in chunks] == [384, 65]
+    assert chunks == list(E5.chunks(e, doc))
+
+
+def test_llm():
+    with httpx.Client(
+        base_url="http://local",
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(
+                200,
+                json={
+                    "usage": {"total_tokens": 5},
+                    "choices": [{"message": {"content": "Москва"}}],
+                },
+            )
+        ),
+    ) as c:
+        assert probe(c, "model")["usage"]["total_tokens"] == 5
+
+
+def test_stale():
+    job = dict(
+        source_kind="message",
+        source_id="abc",
+        version="v1",
+        job_id="job",
+        deadline_at="2030-01-01T00:00:00Z",
+    )
+    owner = Mock()
+    model = Mock()
+    store = Mock()
+    owner.status.side_effect = httpx.HTTPStatusError(
+        "duplicate", request=Mock(), response=httpx.Response(409)
+    )
+    assert index(job, owner, store, model) is False
+    model.chunks.assert_not_called()
+
+
+def test_citations():
+    body = dict(
+        config=dict(enabled=True, mode="strong"),
+        fragments=[dict(id="x", text="one [source: A] two")],
+    )
+    assert compress(body, lambda t, r: "a")[0]["text"] == "a[source: A]a"
+    with pytest.raises(RuntimeError):
+        compress(body, lambda t, r: "")
