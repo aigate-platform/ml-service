@@ -67,3 +67,29 @@ class Store:
             ).fetchone()[0]:
                 raise TimeoutError
             return True
+
+    def candidates(self, scope, vector, excluded):
+        kind = scope["kind"]
+        if kind == "personal" and not scope.get("chat_id"):
+            return []
+        clause = {
+            "personal": "s.chat_id=%s",
+            "project": "s.project_id=%s",
+            "knowledge": "TRUE",
+        }[kind]
+        args = (
+            []
+            if kind == "knowledge"
+            else [scope["project_id" if kind == "project" else "chat_id"]]
+        )
+        with self.transaction() as db:
+            return db.execute(
+                """WITH filtered AS MATERIALIZED (
+            SELECT c.* FROM chunks c JOIN index_sources s USING(source_kind,source_id,version)
+            WHERE s.state='ready' AND s.scope_kind=%s AND NOT (s.source_id::text=ANY(%s::text[])) AND """
+                + clause
+                + """)
+            SELECT id::text,source_kind,source_id::text,version,locator,text,token_count,
+            1-(embedding <=> %s::vector) AS score FROM filtered ORDER BY score DESC,id LIMIT 20""",
+                (kind, excluded, *args, json.dumps(vector)),
+            ).fetchall()
