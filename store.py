@@ -1,4 +1,6 @@
-import json, hashlib, psycopg
+import json
+import hashlib
+import psycopg
 from psycopg.types.json import Jsonb
 from contextlib import contextmanager
 

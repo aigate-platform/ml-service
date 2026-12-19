@@ -1,4 +1,5 @@
-import os, re
+import os
+import re
 
 RATES = {"gentle": 0.9, "medium": 0.8, "strong": 0.7}
 CITE = re.compile(r"\[source:[^\]]+\]")

@@ -1,4 +1,6 @@
-import os, json, ssl, httpx
+import os
+import ssl
+import httpx
 from pathlib import Path
 from urllib.parse import quote
 from datetime import datetime, timezone
@@ -63,12 +65,12 @@ def index(job, owners, store, model):
         return datetime.fromisoformat(job["deadline_at"]) > datetime.now(timezone.utc)
 
     if not fresh():
-        return False
+        return None
     try:
         owners.status(job, "processing", headers)
     except httpx.HTTPStatusError as e:
         if e.response.status_code in (404, 409, 410):
-            return False
+            return None
         raise
 
     def read():

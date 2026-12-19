@@ -7,7 +7,7 @@ spec = yaml.safe_load(Path(__file__).with_name("ml.yaml").read_text(encoding="ut
 
 def validator(schema):
     return Draft202012Validator(
-        {"components": spec["components"]["schemas"] and spec["components"], **schema},
+        {"components": spec["components"], **schema},
         format_checker=FormatChecker(),
     )
 

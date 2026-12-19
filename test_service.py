@@ -1,4 +1,6 @@
-import json, pytest, httpx
+import json
+import pytest
+import httpx
 from pathlib import Path
 from unittest.mock import Mock
 from fastapi.testclient import TestClient
@@ -150,7 +152,7 @@ def test_stale():
     owner.status.side_effect = httpx.HTTPStatusError(
         "duplicate", request=Mock(), response=httpx.Response(409)
     )
-    assert index(job, owner, store, model) is False
+    assert index(job, owner, store, model) is None
     model.chunks.assert_not_called()
 
 
@@ -162,3 +164,38 @@ def test_citations():
     assert compress(body, lambda t, r: "a")[0]["text"] == "a[source: A]a"
     with pytest.raises(RuntimeError):
         compress(body, lambda t, r: "")
+
+
+def test_pending():
+    from worker import consume
+    from unittest.mock import patch
+    import threading
+
+    stop = threading.Event()
+    redis = Mock()
+    job = dict(
+        source_kind="message",
+        source_id="abc",
+        version="v1",
+        job_id="job",
+        deadline_at="2024-01-01T00:00:00Z",
+    )
+
+    def read(*args, **kwargs):
+        stop.set()
+        return [("stream", [("id", {b"payload": json.dumps(job).encode()})])]
+
+    redis.xreadgroup.side_effect = read
+    with (
+        patch("worker.Redis.from_url", return_value=redis),
+        patch.dict("os.environ", {"REDIS_URL": "redis://localhost"}),
+    ):
+        consume(Mock(), Mock(), Mock(), stop)
+    redis.pipeline.assert_not_called()
+
+
+def test_duplicate_keys():
+    from worker import unique
+
+    with pytest.raises(ValueError):
+        unique([("x", 1), ("x", 2)])
