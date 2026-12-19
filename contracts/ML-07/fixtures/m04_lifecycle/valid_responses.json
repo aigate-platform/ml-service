@@ -1,0 +1,14 @@
+[
+  {
+    "case": "hide_completed",
+    "description": "Успешный ответ M04 (LifecycleResult)",
+    "body": {
+      "operation_id": "66666666-6666-4666-8666-666666666601",
+      "completed": true,
+      "retained_file_ids": [],
+      "affected_source_ids": [
+        "33333333-3333-4333-8333-333333333303"
+      ]
+    }
+  }
+]

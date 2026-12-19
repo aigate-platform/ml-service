@@ -1,0 +1,53 @@
+[
+  {
+    "case": "extra_score_field_in_fragment",
+    "description": "Лишнее поле score в фрагменте ответа M01 (additionalProperties: false в ml.yaml)",
+    "body": {
+      "fragments": [
+        {
+          "id": "rag-chunk-001",
+          "text": "Текст фрагмента",
+          "score": 0.91,
+          "source": {
+            "kind": "file",
+            "source_id": "33333333-3333-4333-8333-333333333301",
+            "version": "v2"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "missing_source_version",
+    "description": "Отсутствует обязательное поле source.version в SourceRef",
+    "body": {
+      "fragments": [
+        {
+          "id": "rag-chunk-001",
+          "text": "Текст фрагмента",
+          "source": {
+            "kind": "file",
+            "source_id": "33333333-3333-4333-8333-333333333301"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "invalid_source_kind",
+    "description": "Недопустимый source.kind='document' (допустимы только 'message' и 'file')",
+    "body": {
+      "fragments": [
+        {
+          "id": "rag-chunk-001",
+          "text": "Текст фрагмента",
+          "source": {
+            "kind": "document",
+            "source_id": "33333333-3333-4333-8333-333333333301",
+            "version": "v2"
+          }
+        }
+      ]
+    }
+  }
+]
