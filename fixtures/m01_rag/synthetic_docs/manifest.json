@@ -1,0 +1,80 @@
+{
+  "embedding_model_candidate": "intfloat/multilingual-e5-small",
+  "embedding_dimension": 384,
+  "distance_metric": "cosine",
+  "notes": "Все UUID и поля соответствуют CHECK-ограничениям таблицы ml.index_sources из 03_ml.sql. Для v1/v2 одного файла указаны как последовательные состояния обновления версии (PRIMARY KEY в index_sources: (source_kind, source_id)).",
+  "sources": [
+    {
+      "file": "project_alpha_policy_v1.txt",
+      "scenario": "Устаревшая версия v1 документа проекта Альфа (должна быть вытеснена v2 при обновлении)",
+      "source_kind": "file",
+      "source_id": "33333333-3333-4333-8333-333333333301",
+      "version": "v1",
+      "scope_kind": "project",
+      "chat_id": "22222222-2222-4222-8222-222222222201",
+      "project_id": "11111111-1111-4111-8111-111111111101",
+      "state": "hidden",
+      "job_id": "55555555-5555-4555-8555-555555555511"
+    },
+    {
+      "file": "project_alpha_policy_v2.txt",
+      "scenario": "Актуальная версия v2 документа проекта Альфа — должна находиться в project_alpha",
+      "source_kind": "file",
+      "source_id": "33333333-3333-4333-8333-333333333301",
+      "version": "v2",
+      "scope_kind": "project",
+      "chat_id": "22222222-2222-4222-8222-222222222201",
+      "project_id": "11111111-1111-4111-8111-111111111101",
+      "state": "ready",
+      "job_id": "55555555-5555-4555-8555-555555555512"
+    },
+    {
+      "file": "project_beta_policy_v1.txt",
+      "scenario": "Похожий документ из ЧУЖОГО проекта Бета — не должен попадать в поиск по project_alpha",
+      "source_kind": "file",
+      "source_id": "33333333-3333-4333-8333-333333333302",
+      "version": "v1",
+      "scope_kind": "project",
+      "chat_id": "22222222-2222-4222-8222-222222222202",
+      "project_id": "11111111-1111-4111-8111-111111111102",
+      "state": "ready",
+      "job_id": "55555555-5555-4555-8555-555555555513"
+    },
+    {
+      "file": "project_alpha_deleted_v1.txt",
+      "scenario": "Скрытый/удалённый источник проекта Альфа — не должен попадать в выдачу",
+      "source_kind": "file",
+      "source_id": "33333333-3333-4333-8333-333333333303",
+      "version": "v1",
+      "scope_kind": "project",
+      "chat_id": "22222222-2222-4222-8222-222222222201",
+      "project_id": "11111111-1111-4111-8111-111111111101",
+      "state": "hidden",
+      "job_id": "55555555-5555-4555-8555-555555555514"
+    },
+    {
+      "file": "knowledge_vacation_v1.txt",
+      "scenario": "Общекорпоративный документ базы знаний (scope_kind=knowledge, chat_id=null, project_id=null)",
+      "source_kind": "file",
+      "source_id": "33333333-3333-4333-8333-333333333304",
+      "version": "v1",
+      "scope_kind": "knowledge",
+      "chat_id": null,
+      "project_id": null,
+      "state": "ready",
+      "job_id": "55555555-5555-4555-8555-555555555515"
+    },
+    {
+      "file": "personal_chat_notes_v1.txt",
+      "scenario": "Сообщение личного чата (scope_kind=personal, source_kind=message, chat_id задан, project_id=null)",
+      "source_kind": "message",
+      "source_id": "44444444-4444-4444-8444-444444444401",
+      "version": "v1",
+      "scope_kind": "personal",
+      "chat_id": "22222222-2222-4222-8222-222222222203",
+      "project_id": null,
+      "state": "ready",
+      "job_id": null
+    }
+  ]
+}
