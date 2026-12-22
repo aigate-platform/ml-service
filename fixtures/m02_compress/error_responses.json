@@ -1,0 +1,49 @@
+[
+  {
+    "case": "400_invalid_request",
+    "http_status": 400,
+    "description": "Пустой массив fragments или отсутствуют обязательные поля",
+    "body": {
+      "code": "INVALID_REQUEST",
+      "message": "Массив fragments должен содержать хотя бы один элемент.",
+      "trace_id": "trace-m02-err-400",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  },
+  {
+    "case": "422_unsupported_mode",
+    "http_status": 422,
+    "description": "Неподдерживаемый режим сжатия",
+    "body": {
+      "code": "UNSUPPORTED_COMPRESSION_MODE",
+      "message": "Режим сжатия должен быть gentle, medium или strong.",
+      "trace_id": "trace-m02-err-422",
+      "request_id": "77777777-7777-4777-8777-777777777701",
+      "details": {
+        "mode": "extreme"
+      }
+    }
+  },
+  {
+    "case": "503_model_not_ready",
+    "http_status": 503,
+    "description": "Модель LLMLingua-2 ещё не загружена в память",
+    "body": {
+      "code": "SERVICE_UNAVAILABLE",
+      "message": "Сервис компрессии не готов принимать запросы.",
+      "trace_id": "trace-m02-err-503",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  },
+  {
+    "case": "504_compression_timeout",
+    "http_status": 504,
+    "description": "Превышено время сжатия длинного контекста на CPU",
+    "body": {
+      "code": "COMPRESSION_TIMEOUT",
+      "message": "Превышено время ожидания сжатия контекста.",
+      "trace_id": "trace-m02-err-504",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  }
+]
