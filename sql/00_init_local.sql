@@ -1,0 +1,5 @@
+CREATE ROLE gateway_ml_owner NOLOGIN;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE SCHEMA IF NOT EXISTS ml AUTHORIZATION gateway_ml_owner;
+CREATE EXTENSION IF NOT EXISTS vector SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO gateway_ml_owner;
