@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 from pathlib import Path
@@ -37,7 +38,10 @@ def make_chunk(text: str, embedding: list[float], ordinal: int = 0, locator: dic
 
 @pytest.fixture(scope="module")
 def db_conn():
-    with get_connection() as conn:
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set TEST_DATABASE_URL to an isolated database initialized with sql/*.sql")
+    with get_connection(url) as conn:
         yield conn
 
 
