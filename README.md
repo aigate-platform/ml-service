@@ -1,9 +1,13 @@
-# ML service · local integration candidate
+# ML Service
 
-[OCR Service (C-05)](https://github.com/aigate-platform/ocr-service) is an independent sibling repository in ../ocr-service. See [integration notes](ARCHITECTURE.md). Each numbered branch builds on the previous branch. Use git diff main...HEAD for the combined review. The fixtures folder preserves Ivan Kanashin's original fixture suite. Fixture tokens are synthetic.
+В PR №5 объединены компрессия №2, векторный поиск №3 и индексация №4. Сервис C-06 объединяет M01, M02 и M04 с обработчиком Redis Q3. Для C-09 используется llama.cpp. [OCR C-05](https://github.com/aigate-platform/ocr-service) развёртывается отдельно.
 
-## Offline verification
-Use a Python 3.11+ virtual environment. Install requirements.txt and contracts/ML-07/requirements-test.txt, then run python -m pytest -q. No model downloads are performed by tests.
+## С чего начать
+
+1. Создайте окружение Python 3.11+ и выполните `python -m pip install -r requirements-ml.txt -r requirements-test.txt`.
+2. Прочитайте [архитектуру](ARCHITECTURE.md) и [описание модулей](src/ml_rag/). Настройте переменные из .env.example через окружение процесса.
+3. Выполните `python -m pytest -q test_service.py tests`. Для полного прогона нужны [изолированные базы](tests/) и модель E5. Тесты с TRUNCATE нельзя подключать к рабочим данным.
+4. См. [контракты](fixtures/), [проверки моделей](scripts/), [бенчмарки](benchmarks/) и [материалы отдельных PR](docs/).
 
 ## Integration setup
 1. Provision an empty test database with schemas ml and extensions, role gateway_ml_owner owning ml, pgvector installed in extensions, and USAGE on extensions. Apply 03_ml.sql as a role allowed to assume gateway_ml_owner, then 04_revocations.sql with the same owner. Grant the runtime account access to all four tables. Run python check_pg.py with TEST_DB_DSN **only on a disposable database**. It inserts synthetic rows.
