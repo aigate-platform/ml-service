@@ -7,6 +7,10 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: ml_rag
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - ./sql:/docker-entrypoint-initdb.d:ro
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6380:6379"

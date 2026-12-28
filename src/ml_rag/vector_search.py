@@ -1,5 +1,7 @@
+import json
 import os
 from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import psycopg
 from psycopg.rows import dict_row
@@ -20,65 +22,111 @@ def to_pgvector(vec: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
 
 
+def blocked(conn: psycopg.Connection, source: dict) -> bool:
+    return (
+        conn.execute(
+            """
+        SELECT 1 FROM ml.index_blocks
+        WHERE (target_kind = %s AND target_id = %s)
+           OR (target_kind = 'chat' AND target_id = %s)
+           OR (target_kind = 'project' AND target_id = %s)
+        LIMIT 1
+        """,
+            (
+                source["source_kind"],
+                source["source_id"],
+                source.get("chat_id"),
+                source.get("project_id"),
+            ),
+        ).fetchone()
+        is not None
+    )
+
+
 def upsert_source_chunks(
     conn: psycopg.Connection,
     source: dict[str, Any],
     chunks: list[dict[str, Any]],
-) -> None:
-    """Атомарно заменяет источник и его чанки (PK (source_kind, source_id) + ON DELETE CASCADE)."""
+) -> bool:
+    """Replace one complete version. Q3 and M04 share a short write lock, even on first insert."""
+    kind, uid, version = source["source_kind"], UUID(str(source["source_id"])), source["version"]
+    rows = []
+    for chunk in chunks:
+        ordinal = chunk["ordinal"]
+        identity = json.dumps([kind, str(uid), version, ordinal], separators=(",", ":"))
+        rows.append(
+            (
+                uuid5(NAMESPACE_URL, "ml:chunk:" + identity),
+                kind,
+                uid,
+                version,
+                ordinal,
+                Jsonb(chunk["locator"]) if chunk.get("locator") is not None else None,
+                chunk["text"],
+                chunk["token_count"],
+                to_pgvector(chunk["embedding"]),
+            )
+        )
+
     with conn.transaction():
+        conn.execute("LOCK TABLE ml.index_sources IN SHARE ROW EXCLUSIVE MODE")
+        old = conn.execute(
+            "SELECT state, version FROM ml.index_sources WHERE source_kind = %s AND source_id = %s",
+            (kind, uid),
+        ).fetchone()
+        if blocked(conn, source) or (old and old["state"] in ("hidden", "purged")):
+            return False
+        if old and source.get("job_id") and old["version"] != version:
+            # File Service revisions are integers. Never infer an order for opaque versions.
+            before, after = (v.removeprefix("v") for v in (old["version"], version))
+            if not (before.isdecimal() and after.isdecimal() and int(before) < int(after)):
+                return False
         conn.execute(
             "DELETE FROM ml.index_sources WHERE source_kind = %s AND source_id = %s",
-            (source["source_kind"], source["source_id"]),
+            (kind, uid),
         )
         conn.execute(
             """
             INSERT INTO ml.index_sources (
                 source_kind, source_id, version, scope_kind,
-                chat_id, project_id, state, embedding_model
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                chat_id, project_id, state, embedding_model, job_id
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
-                source["source_kind"],
-                source["source_id"],
-                source["version"],
+                kind,
+                uid,
+                version,
                 source["scope_kind"],
                 source.get("chat_id"),
                 source.get("project_id"),
                 source.get("state", "ready"),
                 source.get("embedding_model"),
+                source.get("job_id"),
             ),
         )
-        for chunk in chunks:
-            conn.execute(
+        with conn.cursor() as cur:
+            cur.executemany(
                 """
                 INSERT INTO ml.chunks (
-                    source_kind, source_id, version, ordinal,
+                    id, source_kind, source_id, version, ordinal,
                     locator, text, token_count, embedding
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s::extensions.vector)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::extensions.vector)
                 """,
-                (
-                    source["source_kind"],
-                    source["source_id"],
-                    source["version"],
-                    chunk["ordinal"],
-                    Jsonb(chunk["locator"]) if chunk.get("locator") is not None else None,
-                    chunk["text"],
-                    chunk["token_count"],
-                    to_pgvector(chunk["embedding"]),
-                ),
+                rows,
             )
+    return True
 
 
-def set_source_state(conn: psycopg.Connection, source_kind: str, source_id: str, state: str) -> None:
+def set_source_state(
+    conn: psycopg.Connection, source_kind: str, source_id: str, state: str
+) -> None:
     with conn.transaction():
         conn.execute(
             """
             UPDATE ml.index_sources
                SET state = %s, updated_at = now()
              WHERE source_kind = %s AND source_id = %s
+               AND state NOT IN ('hidden','purged')
             """,
             (state, source_kind, source_id),
         )
