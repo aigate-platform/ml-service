@@ -18,6 +18,11 @@ from worker import consume
 
 calls = Counter("ml_requests", "ML requests", ["operation", "status"])
 
+REQUEST_TIMEOUTS = {
+    "M01": 15,
+    "M02": 30,
+    "M04": 30,
+}
 
 def create_app(runtime=None):
     @asynccontextmanager
@@ -120,7 +125,7 @@ def create_app(runtime=None):
 
             try:
                 result = await asyncio.wait_for(
-                    asyncio.to_thread(process), {"M01": 15, "M02": 30, "M04": 30}[code]
+                    asyncio.to_thread(process), REQUEST_TIMEOUTS[code]
                 )
                 outputs[path].validate(result)
             except PermissionError:
