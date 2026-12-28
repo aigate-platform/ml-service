@@ -1,0 +1,59 @@
+[
+  {
+    "case": "400_invalid_scope",
+    "http_status": 400,
+    "description": "Невалидный scope или отсутствуют обязательные заголовки X-Request-Id / X-Execution-Id",
+    "body": {
+      "code": "INVALID_REQUEST",
+      "message": "Для scope.kind='project' обязательно поле project_id.",
+      "trace_id": "trace-m01-err-400",
+      "request_id": "77777777-7777-4777-8777-777777777701",
+      "details": {
+        "field": "scope.project_id"
+      }
+    }
+  },
+  {
+    "case": "401_unauthorized",
+    "http_status": 401,
+    "description": "Отсутствует служебный Bearer-токен",
+    "body": {
+      "code": "UNAUTHORIZED",
+      "message": "Требуется служебная аутентификация.",
+      "trace_id": "trace-m01-err-401"
+    }
+  },
+  {
+    "case": "403_access_denied",
+    "http_status": 403,
+    "description": "Backend B05 отклонил доступ пользователя к запрашиваемой области",
+    "body": {
+      "code": "ACCESS_DENIED",
+      "message": "Доступ к указанной области поиска запрещён.",
+      "trace_id": "trace-m01-err-403",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  },
+  {
+    "case": "503_vector_store_unavailable",
+    "http_status": 503,
+    "description": "Недоступен PostgreSQL/pgvector или модель эмбеддингов не готова",
+    "body": {
+      "code": "RAG_UNAVAILABLE",
+      "message": "Сервис векторного поиска временно недоступен.",
+      "trace_id": "trace-m01-err-503",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  },
+  {
+    "case": "504_search_timeout",
+    "http_status": 504,
+    "description": "Превышен deadline выполнения поиска",
+    "body": {
+      "code": "DEADLINE_EXCEEDED",
+      "message": "Превышено время ожидания семантического поиска.",
+      "trace_id": "trace-m01-err-504",
+      "request_id": "77777777-7777-4777-8777-777777777701"
+    }
+  }
+]

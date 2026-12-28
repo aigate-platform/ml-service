@@ -1,0 +1,83 @@
+[
+  {
+    "case": "project_scope_without_project_id",
+    "description": "Критическая проверка изоляции: scope.kind='project' без project_id запрещён схемой allOf/if-then",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "project"
+      },
+      "max_fragments": 5,
+      "max_tokens": 1000
+    }
+  },
+  {
+    "case": "unknown_scope_kind",
+    "description": "Недопустимое значение scope.kind='global'",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "global"
+      },
+      "max_fragments": 5,
+      "max_tokens": 1000
+    }
+  },
+  {
+    "case": "negative_max_fragments",
+    "description": "Отрицательное значение max_fragments=-1 (minimum: 0)",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "knowledge"
+      },
+      "max_fragments": -1,
+      "max_tokens": 1000
+    }
+  },
+  {
+    "case": "missing_max_tokens",
+    "description": "Отсутствует обязательное поле max_tokens",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "knowledge"
+      },
+      "max_fragments": 5
+    }
+  },
+  {
+    "case": "extra_field_top_k",
+    "description": "Лишнее поле top_k (additionalProperties: false; в контракте поле называется max_fragments)",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "knowledge"
+      },
+      "max_fragments": 5,
+      "max_tokens": 1000,
+      "top_k": 5
+    }
+  },
+  {
+    "case": "empty_string_in_exclude_source_ids",
+    "description": "Пустая строка в массиве exclude_source_ids (items.minLength: 1)",
+    "expected_http_status": 400,
+    "body": {
+      "query": "Суточные",
+      "scope": {
+        "kind": "knowledge"
+      },
+      "max_fragments": 5,
+      "max_tokens": 1000,
+      "exclude_source_ids": [
+        ""
+      ]
+    }
+  }
+]
