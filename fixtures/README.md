@@ -36,3 +36,7 @@ pytest -v tests/test_ml_ocr_contracts.py
 ```bash
 python -m unittest -v tests/test_ml_ocr_contracts.py
 ```
+
+## Интеграция PR №5
+
+Общий набор теперь находится в fixtures/. См. [поиск](m01_rag/), [сжатие](m02_compress/), [индексацию](indexing/), [очистку](m04_lifecycle/) и [OCR](o01_ocr/). Из корня выполните `python -m pytest -q tests/test_ml_ocr_contracts.py`.

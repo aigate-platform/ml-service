@@ -1,0 +1,1414 @@
+openapi: 3.1.0
+info:
+  title: AI Gateway — ML internal API
+  version: 0.2.0
+  description: Проект внутренних контрактов. См. README.md для семантических инвариантов. Не является изменением согласованного
+    Interop v1.0.0.
+servers:
+- url: https://ml.internal
+  description: Условный адрес, конфигурация развёртывания
+security:
+- ServiceBearer: []
+paths:
+  /internal/v1/rag/search:
+    post:
+      operationId: M01_post_internal_v1_rag_search
+      summary: Семантический поиск
+      description: По request/execution проверяет область Backend, фильтрует индекс до поиска, исключает недоступные и устаревшие
+        кандидаты через source APIs. Ответ ограничен max_fragments и бюджетом (оценочный); Routing проверяет итоговую токенизацию.
+        Пустой результат — успех; недоступность — ошибка, которую Routing классифицирует как необязательную/обязательную.
+      x-operation-group: M01
+      x-callers:
+      - Routing
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: X-Request-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: X-Execution-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fragments:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                        text:
+                          type: string
+                        source:
+                          $ref: '#/components/schemas/SourceRef'
+                      required:
+                      - id
+                      - text
+                      - source
+                      additionalProperties: false
+                required:
+                - fragments
+                additionalProperties: false
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Service authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Unsupported or invalid content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Capacity exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
+                max_fragments:
+                  type: integer
+                  minimum: 0
+                max_tokens:
+                  type: integer
+                  minimum: 0
+                exclude_source_ids:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+              required:
+              - query
+              - scope
+              - max_fragments
+              - max_tokens
+              additionalProperties: false
+  /internal/v1/compress:
+    post:
+      operationId: M02_post_internal_v1_compress
+      summary: Сжать подходящие фрагменты
+      description: Локальный LLMLingua-2; Routing передаёт только фрагменты, допустимые для сжатия. Сохраняет ID, порядок,
+        число фрагментов; не меняет оригиналы. По умолчанию щадящая степень, параметры валидируются ML. Финальный DLP обязателен.
+      x-operation-group: M02
+      x-callers:
+      - Routing
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: X-Request-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: X-Execution-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fragments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Fragment'
+                    minItems: 1
+                required:
+                - fragments
+                additionalProperties: false
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Service authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Unsupported or invalid content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Capacity exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fragments:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Fragment'
+                  minItems: 1
+                config:
+                  $ref: '#/components/schemas/CompressionConfig'
+              required:
+              - fragments
+              - config
+              additionalProperties: false
+  /internal/v1/index/lifecycle:
+    post:
+      operationId: M04_post_internal_v1_index_lifecycle
+      summary: Исключить/очистить векторные записи
+      description: Источник идентифицируется owner/type/id и областью. Для shared file удалять только недействующую связь
+        либо весь файл по решению File. Backend управляет сообщениями, File — файлами. Локальная сериализация commit индекса
+        и lifecycle исключает восстановление удалённого источника; read-time проверки остаются обязательными. Повтор operation_id
+        идемпотентен, без фонового retry.
+      x-operation-group: M04
+      x-callers:
+      - Backend
+      - File
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifecycleResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Service authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found or inaccessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Unsupported or invalid content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Capacity exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                operation:
+                  $ref: '#/components/schemas/Lifecycle'
+                sources:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SourceRef'
+              required:
+              - operation
+              additionalProperties: false
+components:
+  securitySchemes:
+    ServiceBearer:
+      type: http
+      scheme: bearer
+      description: 'Проект: отдельный секрет каждого сервиса по TLS. Проверка caller/audience и разрешённых операций; не пользовательский
+        токен.'
+  schemas:
+    Ack:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+      required:
+      - accepted
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+        trace_id:
+          type: string
+          minLength: 1
+        request_id:
+          type: string
+          minLength: 1
+        details:
+          type: object
+          additionalProperties: true
+      required:
+      - code
+      - message
+      - trace_id
+      additionalProperties: false
+      description: 'Внутренняя ошибка: details только безопасные машиночитаемые поля; не передавать details в публичный API.'
+    Scope:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - personal
+          - project
+          - knowledge
+        chat_id:
+          type: string
+          minLength: 1
+        project_id:
+          type: string
+          minLength: 1
+      required:
+      - kind
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            kind:
+              const: project
+        then:
+          required:
+          - project_id
+    Locator:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        sheet:
+          type: string
+          minLength: 1
+        section:
+          type: string
+          minLength: 1
+        start_char:
+          type: integer
+          minimum: 0
+        end_char:
+          type: integer
+          minimum: 0
+      required: []
+      additionalProperties: false
+    SourceRef:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - message
+          - file
+        source_id:
+          type: string
+          minLength: 1
+          description: Непрозрачный ID источника (message или file).
+        version:
+          type: string
+          minLength: 1
+          description: Версия источника, проверяемая владельцем перед использованием.
+        chat_id:
+          type: string
+          minLength: 1
+          description: Для project file при RAG/F07/dispatch — конкретный действующий чат, подтверждённый File; для индекса
+            scope проекта отдельно; knowledge без chat_id.
+        project_id:
+          type: string
+          minLength: 1
+          description: ID проекта для источника проекта; не заменяет проверку действующей связи с чатом.
+        locator:
+          $ref: '#/components/schemas/Locator'
+      required:
+      - kind
+      - source_id
+      - version
+      additionalProperties: false
+    SourceText:
+      type: object
+      properties:
+        source:
+          $ref: '#/components/schemas/SourceRef'
+        scope:
+          $ref: '#/components/schemas/Scope'
+        segments:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              locator:
+                $ref: '#/components/schemas/Locator'
+            required:
+            - text
+            additionalProperties: false
+      required:
+      - source
+      - scope
+      - segments
+      additionalProperties: false
+    Fragment:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        text:
+          type: string
+      required:
+      - id
+      - text
+      additionalProperties: false
+    HistoryMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        text:
+          type: string
+        source:
+          $ref: '#/components/schemas/SourceRef'
+        author_id:
+          type: string
+          minLength: 1
+        author_label:
+          type: string
+          minLength: 1
+      required:
+      - id
+      - role
+      - text
+      - source
+      additionalProperties: false
+    CompressionConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        mode:
+          type: string
+          enum:
+          - gentle
+          - medium
+          - strong
+          description: rate 0.9 / 0.8 / 0.7 соответственно; enabled=false отключает. parameters не принимает произвольный
+            код.
+        parameters:
+          type: object
+          additionalProperties: false
+          description: Зарезервировано; MVP использует только фиксированные режимы.
+      required:
+      - enabled
+      - mode
+      additionalProperties: false
+    Model:
+      type: object
+      properties:
+        model_id:
+          type: string
+          minLength: 1
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+          description: Отображаемое название провайдера, не enum компаний.
+        deployment_type:
+          type: string
+          enum:
+          - external
+          - local
+        provider_model_id:
+          type: string
+          minLength: 1
+        tokenizer_profile:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+          description: ID локального установленного профиля токенизации; не URL.
+        enabled:
+          type: boolean
+        available:
+          type: boolean
+        context_window:
+          type: integer
+          minimum: 1
+          description: Лимит токенов, задаваемый администратором. Для local не превышает фактический ctx-size C-09; изменение
+            процесса через конфиг и restart.
+        max_input_tokens:
+          type: integer
+          minimum: 1
+        max_output_tokens:
+          type: integer
+          minimum: 1
+        generation_parameters:
+          $ref: '#/components/schemas/GenerationParameters'
+        price_rub_per_token:
+          type: number
+          minimum: 0
+          maximum: 1000000
+          description: Оценочная единая цена в рублях за один токен входа или выхода; не счёт провайдера. 0 допустимо. Десятичное
+            число, не более 8 знаков после запятой; проверять decimal до записи, не округлять молча.
+        model_config_version:
+          type: integer
+          minimum: 1
+      required:
+      - model_id
+      - provider
+      - deployment_type
+      - provider_model_id
+      - tokenizer_profile
+      - enabled
+      - available
+      - context_window
+      - max_input_tokens
+      - max_output_tokens
+      - generation_parameters
+      - price_rub_per_token
+      - model_config_version
+      additionalProperties: false
+    ModelConnection:
+      type: object
+      properties:
+        model_id:
+          type: string
+          minLength: 1
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+          description: Отображаемое название провайдера, не enum компаний.
+        deployment_type:
+          type: string
+          enum:
+          - external
+          - local
+        base_url:
+          type: string
+          minLength: 1
+          description: HTTPS API root; без /chat/completions, без query/fragment/userinfo; проверяется по allowlist.
+        provider_model_id:
+          type: string
+          minLength: 1
+        api_key:
+          type: string
+          minLength: 1
+        model_config_version:
+          type: integer
+          minimum: 1
+      required:
+      - model_id
+      - provider
+      - deployment_type
+      - base_url
+      - provider_model_id
+      - model_config_version
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            deployment_type:
+              const: external
+          required:
+          - deployment_type
+        then:
+          required:
+          - api_key
+    Usage:
+      type: object
+      properties:
+        input_tokens:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        output_tokens:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        kind:
+          type: string
+          enum:
+          - actual
+          - estimated
+          - unknown
+      required:
+      - input_tokens
+      - output_tokens
+      - kind
+      additionalProperties: false
+    Estimate:
+      type: object
+      properties:
+        input_tokens:
+          type: integer
+          minimum: 0
+        output_tokens:
+          type: integer
+          minimum: 0
+      required:
+      - input_tokens
+      - output_tokens
+      additionalProperties: false
+    QuotaPeriod:
+      type: object
+      properties:
+        period:
+          type: string
+          enum:
+          - hour
+          - day
+          - week
+        period_id:
+          type: string
+          minLength: 1
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        limit:
+          type: integer
+          minimum: 0
+        used:
+          type: integer
+          minimum: 0
+        reserved:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+      required:
+      - period
+      - period_id
+      - starts_at
+      - ends_at
+      - limit
+      - used
+      - reserved
+      - remaining
+      additionalProperties: false
+    QuotaCheck:
+      type: object
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+        model_id:
+          type: string
+          minLength: 1
+        estimate:
+          $ref: '#/components/schemas/Estimate'
+      required:
+      - request_id
+      - model_id
+      - estimate
+      additionalProperties: false
+    QuotaResult:
+      type: object
+      properties:
+        eligible:
+          type: boolean
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotaPeriod'
+        reason_code:
+          type: string
+          minLength: 1
+        reservation_id:
+          type: string
+          minLength: 1
+      required:
+      - eligible
+      - periods
+      additionalProperties: false
+    RequestContext:
+      type: object
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+        actor_id:
+          type: string
+          minLength: 1
+        chat_id:
+          type: string
+          minLength: 1
+        accepted_at:
+          type: string
+          format: date-time
+        deadline_at:
+          type: string
+          format: date-time
+        scope:
+          $ref: '#/components/schemas/Scope'
+        question:
+          $ref: '#/components/schemas/HistoryMessage'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryMessage'
+        file_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        skill_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        model_selection:
+          type: string
+          minLength: 1
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model'
+        system_prompt:
+          type: string
+        compression:
+          $ref: '#/components/schemas/CompressionConfig'
+        caveman_mode:
+          type: string
+          enum:
+          - 'off'
+          - lite
+          - medium
+          - strong
+          description: Отдельный режим инструкции краткости; off отключает.
+        settings_version:
+          type: integer
+          minimum: 1
+      required:
+      - request_id
+      - actor_id
+      - chat_id
+      - accepted_at
+      - deadline_at
+      - scope
+      - question
+      - history
+      - file_ids
+      - skill_ids
+      - model_selection
+      - models
+      - system_prompt
+      - compression
+      - caveman_mode
+      - settings_version
+      additionalProperties: false
+    FileInfo:
+      type: object
+      properties:
+        file_id:
+          type: string
+          minLength: 1
+        filename:
+          type: string
+          minLength: 1
+        size_bytes:
+          type: integer
+          minimum: 0
+        media_type:
+          type: string
+          minLength: 1
+        scope:
+          $ref: '#/components/schemas/Scope'
+        text_status:
+          type: string
+          enum:
+          - uploaded
+          - queued
+          - processing
+          - ready
+          - failed
+        index_status:
+          type: string
+          enum:
+          - not_started
+          - queued
+          - processing
+          - indexed
+          - failed
+        version:
+          type: string
+          minLength: 1
+        error_code:
+          type: string
+          minLength: 1
+        text_stage:
+          type: string
+          enum:
+          - extracting
+          - ocr
+      required:
+      - file_id
+      - filename
+      - size_bytes
+      - media_type
+      - scope
+      - text_status
+      - index_status
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            text_status:
+              const: processing
+          required:
+          - text_status
+        then:
+          required:
+          - text_stage
+        else:
+          not:
+            required:
+            - text_stage
+    Skill:
+      type: object
+      properties:
+        skill_id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        text:
+          type: string
+        description:
+          type: string
+      required:
+      - skill_id
+      - name
+      - text
+      additionalProperties: false
+    SkillInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        text:
+          type: string
+        description:
+          type: string
+      required:
+      - name
+      - text
+      additionalProperties: false
+    IndexStatus:
+      type: object
+      properties:
+        job_id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+          - processing
+          - indexed
+          - failed
+        error_code:
+          type: string
+          minLength: 1
+      required:
+      - job_id
+      - version
+      - status
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: failed
+        then:
+          required:
+          - error_code
+    Lifecycle:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          minLength: 1
+        action:
+          type: string
+          enum:
+          - hide
+          - purge
+        target_kind:
+          type: string
+          enum:
+          - chat
+          - project
+          - file
+          - personal_user
+          - message
+        target_id:
+          type: string
+          minLength: 1
+        chat_id:
+          type: string
+          minLength: 1
+        project_id:
+          type: string
+          minLength: 1
+        deleted_at:
+          type: string
+          format: date-time
+        purge_after:
+          type: string
+          format: date-time
+      required:
+      - operation_id
+      - action
+      - target_kind
+      - target_id
+      additionalProperties: false
+    LifecycleResult:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          minLength: 1
+        completed:
+          type: boolean
+        retained_file_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        affected_source_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+      - operation_id
+      - completed
+      additionalProperties: false
+    DlpStats:
+      type: object
+      properties:
+        replacement_count:
+          type: integer
+          minimum: 0
+        triggered_rule_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        entity_counts:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+      required:
+      - replacement_count
+      - triggered_rule_ids
+      additionalProperties: false
+    MaskResult:
+      type: object
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+        check_id:
+          type: string
+          minLength: 1
+        masking_id:
+          type: string
+          minLength: 1
+        fragments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fragment'
+          minItems: 1
+        statistics:
+          $ref: '#/components/schemas/DlpStats'
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - request_id
+      - check_id
+      - masking_id
+      - fragments
+      - statistics
+      - expires_at
+      additionalProperties: false
+    RestoreResult:
+      type: object
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+        check_id:
+          type: string
+          minLength: 1
+        text:
+          type: string
+        restored_count:
+          type: integer
+          minimum: 0
+        incomplete:
+          type: boolean
+      required:
+      - request_id
+      - check_id
+      - text
+      - restored_count
+      - incomplete
+      additionalProperties: false
+      description: Точное восстановление по карте текущей проверки; при отсутствии карты вернуть переданный модельный текст
+        без изменений, incomplete=true, restored_count=0; не искать чужую карту.
+    Warning:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+      required:
+      - code
+      - message
+      additionalProperties: false
+    Settings:
+      type: object
+      properties:
+        file_limits:
+          type: object
+          properties:
+            max_user_bytes:
+              type: integer
+              minimum: 0
+            max_file_bytes:
+              type: integer
+              minimum: 0
+            max_attachments:
+              type: integer
+              minimum: 0
+          required:
+          - max_user_bytes
+          - max_file_bytes
+          - max_attachments
+          additionalProperties: false
+        compression:
+          $ref: '#/components/schemas/CompressionConfig'
+        chat_retention_seconds:
+          type: integer
+          minimum: 0
+        caveman_mode:
+          type: string
+          enum:
+          - 'off'
+          - lite
+          - medium
+          - strong
+          description: Отдельный режим инструкции краткости; off отключает.
+        settings_version:
+          type: integer
+          minimum: 1
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model'
+          description: 'Только для Routing в B18: все enabled модели, включая недоступные; без ключей. Для File не возвращать.'
+      required:
+      - file_limits
+      - compression
+      - chat_retention_seconds
+      - caveman_mode
+      - settings_version
+      additionalProperties: false
+    AccessResult:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                $ref: '#/components/schemas/SourceRef'
+              allowed:
+                type: boolean
+            required:
+            - source
+            - allowed
+            additionalProperties: false
+        scope:
+          $ref: '#/components/schemas/Scope'
+        reason_code:
+          type: string
+          minLength: 1
+      required:
+      - allowed
+      - sources
+      additionalProperties: false
+    Rule:
+      type: object
+      properties:
+        rule_id:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          minLength: 1
+        enabled:
+          type: boolean
+        definition:
+          type: object
+          additionalProperties: true
+      required:
+      - rule_id
+      - source
+      - enabled
+      - definition
+      additionalProperties: false
+    ReadSource:
+      type: object
+      properties:
+        source_id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        purpose:
+          type: string
+          enum:
+          - index
+          - retrieval
+        job_id:
+          type: string
+          minLength: 1
+        request_id:
+          type: string
+          minLength: 1
+        execution_id:
+          type: string
+          minLength: 1
+      required:
+      - source_id
+      - version
+      - purpose
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            purpose:
+              const: index
+        then:
+          required:
+          - job_id
+        else:
+          required:
+          - request_id
+          - execution_id
+    IndexJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+          minLength: 1
+        source_kind:
+          type: string
+          enum:
+          - message
+          - file
+        source_id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        deadline_at:
+          type: string
+          format: date-time
+      required:
+      - job_id
+      - source_kind
+      - source_id
+      - version
+      - deadline_at
+      additionalProperties: false
+    GenerationJob:
+      type: object
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+        deadline_at:
+          type: string
+          format: date-time
+      required:
+      - request_id
+      - deadline_at
+      additionalProperties: false
+    FileJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+          minLength: 1
+        file_id:
+          type: string
+          minLength: 1
+        deadline_at:
+          type: string
+          format: date-time
+      required:
+      - job_id
+      - file_id
+      - deadline_at
+      additionalProperties: false
+    GenerationParameters:
+      type: object
+      properties:
+        output_limit_field:
+          type: string
+          enum:
+          - max_tokens
+          - max_completion_tokens
+          default: max_tokens
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+        top_p:
+          type: number
+          minimum: 0
+          maximum: 1
+      additionalProperties: false
+      description: Параметры единого OpenAI-compatible профиля; output_limit_field выбирает имя поля, значение всегда max_output_tokens.
+        Неизвестные параметры запрещены.
