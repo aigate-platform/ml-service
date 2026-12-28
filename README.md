@@ -1,6 +1,6 @@
 # ML service · local integration candidate
 
-[OCR Service (C-05)](https://github.com/aigate-platform/ocr-service) is an independent sibling repository in ../ocr-service. See [integration notes](ARCHITECTURE.md). Each numbered branch builds on the previous branch. Use git diff main...HEAD for the combined review. The ML-07 folder preserves Ivan Kanashin's original fixture suite. Fixture tokens are synthetic.
+[OCR Service (C-05)](https://github.com/aigate-platform/ocr-service) is an independent sibling repository in ../ocr-service. See [integration notes](ARCHITECTURE.md). Each numbered branch builds on the previous branch. Use git diff main...HEAD for the combined review. The fixtures folder preserves Ivan Kanashin's original fixture suite. Fixture tokens are synthetic.
 
 ## Offline verification
 Use a Python 3.11+ virtual environment. Install requirements.txt and contracts/ML-07/requirements-test.txt, then run python -m pytest -q. No model downloads are performed by tests.
@@ -15,3 +15,8 @@ Use a Python 3.11+ virtual environment. Install requirements.txt and contracts/M
 ## Release gates
 Local test doubles exercise the service contract. They do not measure model quality. Verify real owner APIs, credential policy, shared file unlink, queue cleanup, request deadlines, backpressure, live Redis and resource limits before deployment. No deployment, external notifications or OpenProject changes are included.
 
+[PR 2 original notes](docs/pr-2.md)
+
+[PR 4 original notes](docs/pr-4.md)
+
+Use requirements-ml.txt for the integrated environment. PR notes describe the individual branches. Run pytest only against disposable test databases.

@@ -16,7 +16,7 @@ RAG, COMP, LIFE = routes
 
 def examples(folder):
     return json.loads(
-        (Path("contracts/ML-07/fixtures") / folder / "valid_requests.json").read_text(
+        (Path("fixtures") / folder / "valid_requests.json").read_text(
             encoding="utf8"
         )
     )
