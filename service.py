@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
-from compression import compress, Compressor
+from m02_compression import compress, Compressor
 from schemas import routes, inputs, outputs
 from pipeline import Owners, search
 from embedding import E5

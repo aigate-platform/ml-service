@@ -8,7 +8,7 @@ from service import create_app
 from pipeline import index, search
 from embedding import E5
 from llm import probe
-from compression import compress
+from m02_compression import compress
 from schemas import routes
 
 RAG, COMP, LIFE = routes
