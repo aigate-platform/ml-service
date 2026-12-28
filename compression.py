@@ -1,5 +1,6 @@
 import os
 import re
+from llm_compression import PROTECTED_SPAN_PATTERN
 
 RATES = {"gentle": 0.9, "medium": 0.8, "strong": 0.7}
 CITE = re.compile(r"\[source:[^\]]+\]")
@@ -28,7 +29,7 @@ def compress(body, engine):
     out = []
     for frag in body["fragments"]:
         raw = frag["text"]
-        parts = re.split("(" + CITE.pattern + ")", raw)
+        parts = re.split("(" + PROTECTED_SPAN_PATTERN.pattern + ")", raw, flags=re.IGNORECASE)
         for n in range(0, len(parts), 2):
             if not parts[n].strip():
                 continue

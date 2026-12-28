@@ -7,12 +7,10 @@ import threading
 class E5:
     def __init__(self):
         import torch
-        from sentence_transformers import SentenceTransformer
+        from src.ml_rag.embeddings import get_model
 
         torch.set_num_threads(3)
-        self.model = SentenceTransformer(
-            os.environ["EMBEDDING_MODEL_DIR"], device="cpu", local_files_only=True
-        )
+        self.model = get_model()
         self.lock = threading.Lock()
 
     def tokens(self, text):

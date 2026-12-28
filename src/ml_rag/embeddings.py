@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from sentence_transformers import SentenceTransformer
 
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL_DIR") or os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "384"))
 QUERY_PREFIX = os.getenv("EMBEDDING_QUERY_PREFIX", "query: ")
 PASSAGE_PREFIX = os.getenv("EMBEDDING_PASSAGE_PREFIX", "passage: ")

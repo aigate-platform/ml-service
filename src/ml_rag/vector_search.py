@@ -166,7 +166,7 @@ def search_chunks(
         params.append(version)
 
     if exclude_source_ids:
-        conditions.append("NOT (s.source_id = ANY(%s::uuid[]))")
+        conditions.append("NOT (s.source_id::text = ANY(%s::text[]))")
         params.append([str(uid) for uid in exclude_source_ids])
 
     where_sql = " AND ".join(conditions)
@@ -191,7 +191,7 @@ def search_chunks(
          AND s.source_id = c.source_id
          AND s.version = c.version
         WHERE {where_sql}
-        ORDER BY c.embedding OPERATOR(extensions.<=>) %s::extensions.vector ASC
+        ORDER BY c.embedding OPERATOR(extensions.<=>) %s::extensions.vector ASC, c.id
         LIMIT %s
     """
     params.extend([q_vec, top_k])

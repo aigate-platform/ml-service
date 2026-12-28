@@ -1,4 +1,8 @@
-sentence-transformers>=3.0.0
+-r requirements.txt
+llmlingua==0.2.2
+torch==2.9.0
+transformers==4.57.3
+sentence-transformers==5.4.1
 psycopg[binary]>=3.2.0
 psutil>=6.0.0
 numpy>=1.26.0
