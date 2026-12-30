@@ -1,6 +1,8 @@
 import json
 import pytest
 import httpx
+import time
+from service import REQUEST_TIMEOUTS
 from pathlib import Path
 from unittest.mock import Mock
 from fastapi.testclient import TestClient
@@ -35,6 +37,43 @@ def test_compress(case):
         r = c.post(COMP, headers=case["headers"], json=case["body"])
         assert r.status_code == 200, r.text
         assert r.json()["fragments"] == case["body"]["fragments"]
+
+
+def test_m02_model_error_returns_503():
+    case = examples("m02_compress")[0]
+
+    def failing_engine(text, rate):
+        raise RuntimeError("Model failure")
+
+    with TestClient(create_app((keys, None, None, None, failing_engine))) as c:
+        response = c.post(
+            COMP,
+            headers=case["headers"],
+            json=case["body"],
+        )
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "unavailable"
+
+
+def test_m02_timeout_returns_504(monkeypatch):
+    case = examples("m02_compress")[0]
+
+    def slow_engine(text, rate):
+        time.sleep(0.2)
+        return text
+
+    monkeypatch.setitem(REQUEST_TIMEOUTS, "M02", 0.01)
+
+    with TestClient(create_app((keys, None, None, None, slow_engine))) as c:
+        response = c.post(
+            COMP,
+            headers=case["headers"],
+            json=case["body"],
+        )
+
+    assert response.status_code == 504
+    assert response.json()["code"] == "timeout"
 
 
 @pytest.mark.parametrize("case", examples("m01_rag"))
@@ -161,9 +200,70 @@ def test_citations():
         config=dict(enabled=True, mode="strong"),
         fragments=[dict(id="x", text="one [source: A] two")],
     )
-    assert compress(body, lambda t, r: "a")[0]["text"] == "a[source: A]a"
+    assert compress(body, lambda t, r: "a")[0]["text"] == "a [source: A] a"
     with pytest.raises(RuntimeError):
         compress(body, lambda t, r: "")
+
+
+def test_m02_preserves_roles_sources_and_spacing():
+    body = {
+        "config": {"enabled": True, "mode": "medium"},
+        "fragments": [
+            {
+                "id": "dialog",
+                "text": (
+                    "  [user] hello team [source: A] " "answer [assistant] done  "
+                ),
+            }
+        ],
+    }
+
+    result = compress(body, lambda text, rate: text.upper())
+
+    assert result == [
+        {
+            "id": "dialog",
+            "text": ("  [user] HELLO TEAM [source: A] " "ANSWER [assistant] DONE  "),
+        }
+    ]
+
+
+def test_m02_preserves_fragment_order_and_ids():
+    body = {
+        "config": {"enabled": True, "mode": "medium"},
+        "fragments": [
+            {"id": "first", "text": "first fragment"},
+            {"id": "second", "text": "second fragment"},
+        ],
+    }
+
+    result = compress(body, lambda text, rate: text.upper())
+
+    assert [fragment["id"] for fragment in result] == [
+        "first",
+        "second",
+    ]
+
+    assert result[0]["text"] == "FIRST FRAGMENT"
+    assert result[1]["text"] == "SECOND FRAGMENT"
+
+
+def test_m02_disabled_returns_original_fragments():
+    fragments = [
+        {"id": "one", "text": "[source: A] original text"},
+    ]
+
+    body = {
+        "config": {"enabled": False, "mode": "medium"},
+        "fragments": fragments,
+    }
+
+    def should_not_be_called(text, rate):
+        raise AssertionError("Compression should be disabled")
+
+    result = compress(body, should_not_be_called)
+
+    assert result == fragments
 
 
 def test_pending():
