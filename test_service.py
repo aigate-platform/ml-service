@@ -299,3 +299,185 @@ def test_duplicate_keys():
 
     with pytest.raises(ValueError):
         unique([("x", 1), ("x", 2)])
+
+def test_m01_invalid_request_and_forbidden_caller():
+    case = examples("m01_rag")[0]
+    with TestClient(create_app((keys, Mock(), Mock(), Mock(), None))) as c:
+        bad_body = {**case["body"], "unexpected_field": 123}
+        r = c.post(RAG, headers=case["headers"], json=bad_body)
+        assert r.status_code == 400
+        assert r.json()["code"] == "invalid_request"
+        assert r.json()["trace_id"] == case["headers"]["X-Trace-Id"]
+
+        missing_hdr = {k: v for k, v in case["headers"].items() if k != "X-Execution-Id"}
+        r2 = c.post(RAG, headers=missing_hdr, json=case["body"])
+        assert r2.status_code == 400
+        assert r2.json()["code"] == "invalid_request"
+
+        wrong_caller = {**case["headers"], "Authorization": "Bearer " + keys["File"]}
+        r3 = c.post(RAG, headers=wrong_caller, json=case["body"])
+        assert r3.status_code == 403
+        assert r3.json()["code"] == "forbidden"
+
+
+@pytest.mark.parametrize(
+    "backend_status,expected_status,expected_code",
+    [
+        (403, 403, "forbidden"),
+        (404, 403, "forbidden"),
+        (500, 503, "unavailable"),
+    ],
+)
+def test_m01_backend_context_error_mapping(backend_status, expected_status, expected_code):
+    case = examples("m01_rag")[0]
+    own = Mock()
+    own.call.side_effect = httpx.HTTPStatusError(
+        "backend error", request=Mock(), response=httpx.Response(backend_status)
+    )
+    with TestClient(create_app((keys, Mock(), own, Mock(), None))) as c:
+        r = c.post(RAG, headers=case["headers"], json=case["body"])
+    assert r.status_code == expected_status
+    assert r.json()["code"] == expected_code
+
+
+def test_m01_threshold_budget_overfetch_locator_and_no_score():
+    case = examples("m01_rag")[0]
+    body = {
+        **case["body"],
+        "max_fragments": 2,
+        "max_tokens": 25,
+        "exclude_source_ids": ["eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"],
+    }
+    headers = case["headers"]
+    own = Mock()
+    own.call.return_value = dict(
+        request_id=headers["X-Request-Id"], scope=body["scope"]
+    )
+
+    def fake_read(kind, sid, version, hdrs, **extra):
+        if sid == "gone":
+            raise httpx.HTTPStatusError(
+                "gone", request=Mock(), response=httpx.Response(410)
+            )
+        if sid == "wrong_scope":
+            return dict(
+                source={"kind": kind, "source_id": sid, "version": version},
+                scope={"kind": "knowledge"},
+            )
+        return dict(
+            source={"kind": kind, "source_id": sid, "version": version},
+            scope=body["scope"],
+        )
+
+    own.read.side_effect = fake_read
+    store = Mock()
+    store.candidates.return_value = [
+        ("c0", "file", "low", "v1", None, "below threshold", 5, 0.79),
+        ("c1", "file", "gone", "v1", None, "deleted file", 5, 0.95),
+        ("c2", "file", "huge", "v1", None, "too big for budget", 100, 0.93),
+        ("c3", "file", "ok1", "v1", {"page": 2}, "valid first chunk", 10, 0.91),
+        ("c4", "file", "dup", "v1", None, "valid first chunk", 10, 0.90),
+        ("c5", "file", "wrong_scope", "v1", None, "scope mismatch", 10, 0.89),
+        ("c6", "file", "ok2", "v1", None, "valid second chunk", 10, 0.86),
+        ("c7", "file", "ok3", "v1", None, "over max_fragments", 5, 0.85),
+    ]
+    model = Mock()
+    model.embed.return_value = [0.0] * 384
+
+    with TestClient(create_app((keys, model, own, store, None))) as c:
+        r = c.post(RAG, headers=headers, json=body)
+
+    assert r.status_code == 200, r.text
+    frags = r.json()["fragments"]
+    assert [f["id"] for f in frags] == ["c3", "c6"]
+    assert frags[0]["source"]["locator"] == {"page": 2}
+    assert all("score" not in f and "similarity" not in f for f in frags)
+    assert store.candidates.call_args[0][2] == body["exclude_source_ids"]
+
+
+def test_m01_network_io_does_not_block_m02_gate():
+    import threading
+
+    rag_case = examples("m01_rag")[0]
+    comp_case = examples("m02_compress")[0]
+    io_started = threading.Event()
+    release_io = threading.Event()
+
+    own = Mock()
+    own.call.return_value = dict(
+        request_id=rag_case["headers"]["X-Request-Id"], scope=rag_case["body"]["scope"]
+    )
+
+    def slow_read(kind, sid, version, hdrs, **extra):
+        io_started.set()
+        release_io.wait(timeout=3.0)
+        return dict(
+            source={"kind": kind, "source_id": sid, "version": version},
+            scope=rag_case["body"]["scope"],
+        )
+
+    own.read.side_effect = slow_read
+    store = Mock()
+    store.candidates.return_value = [("1", "file", "a", "v1", None, "abc", 3, 0.9)]
+    model = Mock()
+    model.embed.return_value = [0.0] * 384
+
+    rag_result = {}
+    with TestClient(create_app((keys, model, own, store, lambda t, r: t))) as c:
+        t = threading.Thread(
+            target=lambda: rag_result.setdefault(
+                "resp", c.post(RAG, headers=rag_case["headers"], json=rag_case["body"])
+            )
+        )
+        t.start()
+        assert io_started.wait(timeout=2.0)
+
+        t0 = time.monotonic()
+        comp_resp = c.post(COMP, headers=comp_case["headers"], json=comp_case["body"])
+        elapsed = time.monotonic() - t0
+        release_io.set()
+        t.join(timeout=3.0)
+
+    assert comp_resp.status_code == 200
+    assert elapsed < 1.0
+    assert rag_result["resp"].status_code == 200
+
+
+def test_m01_timeout_returns_504_and_stops_zombie_reads(monkeypatch):
+    rag_case = examples("m01_rag")[0]
+    comp_case = examples("m02_compress")[0]
+    calls_count = 0
+
+    own = Mock()
+    own.call.return_value = dict(
+        request_id=rag_case["headers"]["X-Request-Id"], scope=rag_case["body"]["scope"]
+    )
+
+    def slow_read(kind, sid, version, hdrs, **extra):
+        nonlocal calls_count
+        calls_count += 1
+        time.sleep(0.06)
+        return dict(
+            source={"kind": kind, "source_id": sid, "version": version},
+            scope=rag_case["body"]["scope"],
+        )
+
+    own.read.side_effect = slow_read
+    store = Mock()
+    store.candidates.return_value = [
+        (str(i), "file", f"s{i}", "v1", None, f"chunk {i}", 3, 0.9) for i in range(6)
+    ]
+    model = Mock()
+    model.embed.return_value = [0.0] * 384
+
+    monkeypatch.setitem(REQUEST_TIMEOUTS, "M01", 0.08)
+
+    with TestClient(create_app((keys, model, own, store, lambda t, r: t))) as c:
+        r = c.post(RAG, headers=rag_case["headers"], json=rag_case["body"])
+        time.sleep(0.20)
+        comp_resp = c.post(COMP, headers=comp_case["headers"], json=comp_case["body"])
+
+    assert r.status_code == 504
+    assert r.json()["code"] == "timeout"
+    assert calls_count <= 2
+    assert comp_resp.status_code == 200

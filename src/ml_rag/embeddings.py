@@ -13,7 +13,8 @@ PASSAGE_PREFIX = os.getenv("EMBEDDING_PASSAGE_PREFIX", "passage: ")
 @lru_cache(maxsize=1)
 def get_model() -> SentenceTransformer:
     model = SentenceTransformer(EMBEDDING_MODEL, device="cpu")
-    if model.get_sentence_embedding_dimension() != EMBEDDING_DIM or EMBEDDING_DIM != 384:
+    dim_fn = getattr(model, "get_embedding_dimension", model.get_sentence_embedding_dimension)
+    if dim_fn() != EMBEDDING_DIM or EMBEDDING_DIM != 384:
         raise ValueError("Model must match ml.chunks.embedding vector(384)")
     return model
 

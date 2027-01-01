@@ -1,5 +1,6 @@
 import os
 import ssl
+import time
 import httpx
 from pathlib import Path
 from urllib.parse import quote
@@ -13,27 +14,30 @@ class Owners:
         tls.load_cert_chain(os.environ["TLS_CERT_FILE"], os.environ["TLS_KEY_FILE"])
         self.client = httpx.Client(verify=tls, trust_env=False, timeout=5)
 
-    def call(self, kind, path, headers, data=None, method="POST"):
+    def call(self, kind, path, headers, data=None, method="POST", timeout=None):
         name = "FILE" if kind == "file" else "BACKEND"
         base = os.environ[name + "_BASE_URL"].rstrip("/")
         if not base.startswith("https://"):
             raise ValueError("HTTPS required")
         token = Path(os.environ[name + "_SERVICE_TOKEN_FILE"]).read_text().strip()
+        extra_kw = {"timeout": timeout} if timeout is not None else {}
         r = self.client.request(
             method,
             base + "/internal/v1/" + path,
             headers={**headers, "Authorization": "Bearer " + token},
             json=data,
+            **extra_kw,
         )
         r.raise_for_status()
         return r.json() if r.content else None
 
-    def read(self, kind, sid, version, headers, **extra):
+    def read(self, kind, sid, version, headers, timeout=None, **extra):
         doc = self.call(
             kind,
             "sources/" + kind + "s/read",
             headers,
             dict(source_id=sid, version=version, **extra),
+            timeout=timeout,
         )
         schema("SourceText").validate(doc)
         src = doc["source"]
@@ -94,11 +98,48 @@ def index(job, owners, store, model):
     return ok
 
 
-def search(req, headers, owners, store, model):
+def _remaining(deadline):
+    if deadline is None:
+        return None
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError
+    return left
+
+
+def _embed_query(model, query, infer_lock, deadline):
+    if infer_lock is None:
+        return model.embed(query, True)
+    left = _remaining(deadline)
+    timeout = -1 if left is None else left
+    if not infer_lock.acquire(timeout=timeout):
+        raise TimeoutError
+    try:
+        return model.embed(query, True)
+    finally:
+        infer_lock.release()
+
+
+def search(req, headers, owners, store, model, *, infer_lock=None, deadline=None):
     rid = headers["X-Request-Id"]
-    ctx = owners.call(
-        "message", "requests/" + quote(rid, safe="") + "/context", headers, method="GET"
+    left = _remaining(deadline)
+    call_kw = (
+        {"timeout": min(5.0, left)}
+        if (left is not None and isinstance(owners, Owners))
+        else {}
     )
+    try:
+        ctx = owners.call(
+            "message",
+            "requests/" + quote(rid, safe="") + "/context",
+            headers,
+            method="GET",
+            **call_kw,
+        )
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (403, 404):
+            raise PermissionError from e
+        raise
     scope = req["scope"]
     if ctx["request_id"] != rid or ctx["scope"] != scope:
         raise PermissionError
@@ -106,22 +147,32 @@ def search(req, headers, owners, store, model):
     budget = req["max_tokens"]
     if not budget or not limit:
         return []
+    min_score = float(os.getenv("RAG_MIN_SCORE", "0.80"))
+    # Захватываем общий lock только на CPU-инференс E5, не блокируя сетевой I/O и БД
+    vector = _embed_query(model, req["query"], infer_lock, deadline)
+    _remaining(deadline)
     found = []
     seen = set()
     for i, k, sid, v, loc, text, count, score in store.candidates(
-        scope, model.embed(req["query"], True), req.get("exclude_source_ids", [])
+        scope, vector, req.get("exclude_source_ids", [])
     ):
-        if score < 0.75 or count > budget or text in seen:
+        if score < min_score or count > budget or text in seen:
             continue
+        left = _remaining(deadline)
+        read_kw = (
+            {"timeout": min(5.0, left)}
+            if (left is not None and isinstance(owners, Owners))
+            else {}
+        )
         try:
             doc = owners.read(
                 k,
                 sid,
                 v,
                 headers,
-                purpose="retrieval",
                 request_id=rid,
                 execution_id=headers["X-Execution-Id"],
+                **read_kw,
             )
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (403, 404, 409, 410):

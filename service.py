@@ -1,6 +1,7 @@
 import os
 import json
 import hmac
+import time
 import asyncio
 import threading
 import uuid
@@ -23,6 +24,7 @@ REQUEST_TIMEOUTS = {
     "M02": 30,
     "M04": 30,
 }
+
 
 def create_app(runtime=None):
     @asynccontextmanager
@@ -115,17 +117,30 @@ def create_app(runtime=None):
             if not inputs[path].is_valid(body):
                 return fail(400, "invalid_request")
 
+            timeout = REQUEST_TIMEOUTS[code]
+            deadline = time.monotonic() + timeout
+
             def process():
                 if code == "M04":
                     return store.lifecycle(body, caller)
-                with gate:
-                    if code == "M02":
+                if code == "M02":
+                    with gate:
                         return dict(fragments=compress(body, engine))
-                    return dict(fragments=search(body, headers, owners, store, model))
+                return dict(
+                    fragments=search(
+                        body,
+                        headers,
+                        owners,
+                        store,
+                        model,
+                        infer_lock=gate,
+                        deadline=deadline,
+                    )
+                )
 
             try:
                 result = await asyncio.wait_for(
-                    asyncio.to_thread(process), REQUEST_TIMEOUTS[code]
+                    asyncio.to_thread(process), timeout
                 )
                 outputs[path].validate(result)
             except PermissionError:
