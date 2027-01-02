@@ -1,0 +1,83 @@
+{
+  "startup_s": 23.94,
+  "owner_delay_ms": 15.0,
+  "worker_pids": [
+    12656
+  ],
+  "waves": [
+    {
+      "mode": "M01",
+      "concurrency": 1,
+      "requests": 20,
+      "ok": 20,
+      "errors": 0,
+      "m01_hit_rate": 1.0,
+      "p50_ms": 136.3,
+      "p95_ms": 150.3,
+      "p99_ms": 171.5,
+      "rps": 7.21,
+      "wall_s": 2.77
+    },
+    {
+      "mode": "M01",
+      "concurrency": 2,
+      "requests": 40,
+      "ok": 40,
+      "errors": 0,
+      "m01_hit_rate": 1.0,
+      "p50_ms": 168.3,
+      "p95_ms": 215.1,
+      "p99_ms": 293.3,
+      "rps": 11.39,
+      "wall_s": 3.51
+    },
+    {
+      "mode": "M01",
+      "concurrency": 4,
+      "requests": 60,
+      "ok": 60,
+      "errors": 0,
+      "m01_hit_rate": 1.0,
+      "p50_ms": 282.6,
+      "p95_ms": 322.4,
+      "p99_ms": 337.0,
+      "rps": 13.86,
+      "wall_s": 4.33
+    },
+    {
+      "mode": "M01",
+      "concurrency": 8,
+      "requests": 80,
+      "ok": 80,
+      "errors": 0,
+      "m01_hit_rate": 1.0,
+      "p50_ms": 548.3,
+      "p95_ms": 587.6,
+      "p99_ms": 598.9,
+      "rps": 14.28,
+      "wall_s": 5.6
+    },
+    {
+      "mode": "M01+M02",
+      "concurrency": 4,
+      "requests": 60,
+      "ok": 60,
+      "errors": 0,
+      "m01_hit_rate": 1.0,
+      "p50_ms": 323.6,
+      "p95_ms": 341.2,
+      "p99_ms": 376.3,
+      "rps": 12.41,
+      "wall_s": 4.83
+    }
+  ],
+  "resources": {
+    "seconds": 10,
+    "peak_rss_mb": 780.5,
+    "peak_cpu_percent": 664.1
+  },
+  "prometheus_counters": [
+    "ml_requests_total{operation=\"M01\",status=\"200\"} 233.0",
+    "ml_requests_total{operation=\"M02\",status=\"200\"} 30.0"
+  ]
+}
